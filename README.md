@@ -97,7 +97,6 @@ python pipelines/run_b2_retrieval.py
 
 ```text
 ├── configs/       # YAML configs for B1 (OCR) and B2 (VLM) pipelines
-├── docs/          # Detailed research plan, phase reports, and baseline specs
 ├── envs/          # Conda/pip requirements, frozen locks, and setup scripts
 ├── pipelines/     # End-to-end experiment runners (OCR, VLM, eval, retrieval, latency)
 ├── prompts/       # VLM transcription prompts
@@ -116,18 +115,8 @@ python pipelines/run_b2_retrieval.py
 
 ## Roadmap
 
-- [x] **Phase 0:** Literature review & research formulation ([phase0_report.md](docs/phase0_report.md))
+- [x] **Phase 0:** Literature review & research formulation
 - [x] **Phase 1:** B1 (OCR-only) & B2 (VLM-all) baselines, latency benchmark, and Oracle routing upper bound
 - [ ] **Phase 2:** Token-level OCR confidence calibration (ECE / AUROC) & layout metadata store
 - [ ] **Phase 3–5:** 3-tier error detector (Tier 1 anomaly, Tier 2 MLM/2-engine, Tier 3 evidence × confidence)
 - [ ] **Phase 6:** Learned cost-aware router (Logistic Regression / LightGBM) & Pareto cost–accuracy evaluation
-
----
-
-## Documentation
-
-For the full research design, hypotheses, ablation plan, and baseline specifications, see:
-- [Full Research Plan](docs/README.md)
-- [Phase 0 Literature Report](docs/phase0_report.md)
-- [Phase 1 Plan](docs/phase1_plan.md)
-- [B1 & B2 Specifications](docs/require_b1.md) / [B2 Details](docs/require_b2.md)
