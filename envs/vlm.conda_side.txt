@@ -1,0 +1,17 @@
+anyio
+click
+filelock
+h11
+hf-xet
+httpcore2
+httpx2
+idna
+packaging
+pandas
+pyarrow
+python-dateutil
+PyYAML
+tqdm
+truststore
+typing_extensions
+tzdata

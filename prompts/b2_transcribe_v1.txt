@@ -1,0 +1,9 @@
+Transcribe all text on this page image exactly as it appears, in natural reading order (top to bottom; for multi-column layouts, finish one column before starting the next).
+
+Rules:
+- Copy the text verbatim. Do not correct, paraphrase, summarize, or translate anything.
+- Include every piece of text: headers, footers, page numbers, captions, footnotes, and text inside tables.
+- Tables: write one table row per line, with cells separated by " | ".
+- Math: write formulas in LaTeX, wrapped in $...$ (inline) or $$...$$ (display).
+- Do not describe images, charts, logos, or the layout. Skip graphics that contain no text.
+- Output plain text only: no Markdown headings or bold, and no introduction, explanation, or closing remarks.

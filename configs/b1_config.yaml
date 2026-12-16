@@ -1,0 +1,49 @@
+# Baseline B1: OCR-only. Reference: require_b1.md
+# Phase focus: compare extracted TEXT (OCR vs VLM vs GT). No generator in this phase.
+
+project:
+  name: "routing-rag-b1"
+  seed: 42
+
+rendering:
+  dpi: 200                  # bbox coordinates are pixels of the image at this DPI
+  image_format: "png"
+
+ocr:
+  engine: "paddle"          # "paddle" (run with the paddle env) | "tesseract" (routing env)
+  min_conf: 0.0             # keep everything; low-conf words are only flagged (see chunking)
+  paddle:
+    device: "gpu:0"         # physical GPU index (nvidia-smi); "cpu" also works
+    lang: "en"
+    det_model: "PP-OCRv6_medium_det"
+    rec_model: "en_PP-OCRv5_mobile_rec"   # CTC; bake-off: same CER as PP-OCRv6_medium_rec, ~2.7x faster
+    text_det_limit_side_len: null      # null = model default
+    text_det_limit_type: null
+  tesseract:
+    lang: "eng"
+    psm: 3
+    max_workers: 32
+
+chunking:
+  unit: "word"              # window counted in OCR words (no embedding tokenizer yet, see step 2)
+  chunk_size: 512
+  overlap: 64
+  cross_page: false
+  low_conf_threshold: 0.9   # ~p5 of Tesseract word conf on dev_200 (5.2% of words); 0.6 flagged only ~1%
+
+storage:
+  pages_dir: "data/pages"
+  ocr_dir: "data/ocr"
+  chunks_dir: "data/chunks"
+  runs_dir: "runs"
+
+retrieval:
+  method: "bm25"
+  scope: "in_doc"           # search only inside the question's document (not whole corpus)
+  eval_k: [1, 3, 5, 10]     # Recall@k / MRR reported for each k
+  evidence_match_threshold: 0.8   # fraction of evidence words that must appear in the chunk
+
+evaluation:                 # pipelines/eval_b1_text.py
+  router_deltas: [0.02, 0.05, 0.1, 0.2]   # page "needs VLM" when CER_ocr - CER_vlm > delta
+  conf_thresholds: [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.98, 0.99, 0.995, 0.999]
+  conf_calib_max_cer: 0.5   # word-conf calibration only on pages with OCR loose CER below this (GT mismatch / rotated pages out)

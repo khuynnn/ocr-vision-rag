@@ -1,0 +1,67 @@
+# Baseline B2: VLM-all. Reference: require_b2.md
+# Flow: data/pages/{doc_id}/{page_idx}.png (B1 images, never re-rendered) -> VLM (1 page = 1 request)
+#       -> raw_text per page -> B1 normalize() -> CER/WER/NED vs GT, joined to the B1 page table.
+
+project:
+  name: "routing-rag-b2"
+  seed: 42
+
+inputs:
+  split: "data/splits/dev_200.json"        # same split as B1 (by doc_id)
+  pages_dir: "data/pages"                  # same PNGs as B1 (200 DPI, configs/b1_config.yaml)
+  b1_config: "configs/b1_config.yaml"
+  b1_run_dir: "runs/b1_paddle_dev200_v2"   # B1 page table to join on (doc_id, page_idx); v2 = doc-level dev split (15/12)
+  page_set: "b1_page_table"                # which pages to send: "b1_page_table" (pages with GT, = B1 eval set)
+                                           # | "all_rendered" (every PNG of the split's docs)
+
+vlm:
+  backend: "openai_compat"                 # vLLM server started by scripts/serve_vlm.sh
+  base_url: "http://127.0.0.1:8799/v1"     # 8765 is taken on the new server (15/12); must match PORT of serve_vlm.sh
+  model: "Qwen/Qwen2.5-VL-7B-Instruct"
+  prompt_file: "prompts/b2_transcribe_v1.txt"   # prompt_hash = sha256 of the file bytes
+  request:
+    timeout_sec: 600                       # one dense page can take a few minutes if it runs to max_tokens
+    max_retries: 3                         # network / 5xx only; a finished response is never retried
+    retry_backoff_sec: 5
+
+gen_params:                                # sent with every request; all of it is part of the cache key
+  temperature: 0.0
+  top_p: 1.0
+  max_tokens: 8192                         # ~4.9k visual+prompt tokens + 8192 < max_model_len 16384
+  seed: 42
+  repetition_penalty: 1.0                  # no penalty: it would change the transcription; loops are flagged instead
+
+image:                                     # how the PNG reaches the model; part of the cache key
+  send_as: "png_base64"                    # file bytes as-is, no re-encode / resize on the client
+  server_max_pixels: 4000000               # must match MAX_PIXELS in scripts/serve_vlm.sh (1700x2200 = 3.74M: no downscale)
+  server_min_pixels: null                  # model default
+
+run:
+  concurrency: 1                           # 1 = sequential: latency_sec is the time of that page alone
+  warmup_requests: 1                       # first request is not counted in latency stats
+  pilot_pages: 30                          # step 5: manual check of the first N pages before the full run
+
+quality:                                   # flags only; flagged pages stay in the table (require_b2 section 2)
+  truncated_finish_reasons: ["length"]     # finish_reason values that mean the page was cut
+  repetition:
+    ngram: 8                               # word n-gram size
+    min_words: 200                         # ratio test only on outputs at least this long (short tables repeat rows legitimately)
+    max_repeat_ratio: 0.3                  # flag if > 30% of the n-grams are repeats of an earlier one
+    max_line_repeats: 10                   # or one non-empty line occurs more than this many times
+  preamble_patterns:                       # model talking instead of transcribing (checked on the first 200 chars)
+    - "^(here is|here's|sure|certainly|the (image|page|document) (shows|contains|is))"
+    - "^(this (image|page|document))"
+  min_len_ratio_vs_gt: 0.3                 # pilot check: VLM/GT normalized length below this -> likely summarized/skipped
+  max_len_ratio_vs_gt: 2.0                 # above this -> likely description / looping
+
+storage:
+  vlm_dir: "data/vlm"                      # data/vlm/{model_slug}_{cfg_hash}/{doc_id}.parquet, one file per doc
+  cache_dir: "data/vlm_cache"              # data/vlm_cache/{cache_key}.json, one file per page (resume inside a doc)
+  runs_dir: "runs"
+
+evaluation:                                # pipelines/eval_b2_text.py (reuses src/evaluation/text_metrics.py of B1)
+  router_deltas: [0.02, 0.05, 0.1, 0.2]    # same as B1: page "needs VLM" when CER_ocr - CER_vlm > delta
+  cer_clip: 1.0                            # per-page mean / percentiles clipped at 1, as in B1
+
+# Cache key (per page) = sha256(model + prompt_hash + gen_params + image + sha256(PNG bytes)).
+# Output folder hash  = hash(model + prompt_hash + gen_params + image). Changing any of them -> new folder, new requests.
